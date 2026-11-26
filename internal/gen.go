@@ -18,15 +18,16 @@ type GeneratorSettings struct {
 }
 
 type Generator struct {
-	LogFile               *os.File
-	Setting               GeneratorSettings
-	CsProjTemplate        *template.Template
-	ExtensionsCsTemplate  *template.Template
-	DbCtxTemplate *template.Template
-	QueryFileTemplate     *template.Template
-	OneQueryTemplate      *template.Template
-	ManyQueryTemplate     *template.Template
-	ExecQueryTemplate     *template.Template
+	LogFile                *os.File
+	Setting                GeneratorSettings
+	CsProjTemplate         *template.Template
+	ExtensionsCsTemplate   *template.Template
+	DbCtxTemplate          *template.Template
+	QueryFileTemplate      *template.Template
+	OneQueryTemplate       *template.Template
+	ManyQueryTemplate      *template.Template
+	ExecQueryTemplate      *template.Template
+	BatchExecQueryTemplate *template.Template
 }
 
 func New(setting GeneratorSettings) Generator {
@@ -82,16 +83,23 @@ func New(setting GeneratorSettings) Generator {
 		panic(err)
 	}
 
+	bulkExecQueryTemp, err := template.New("bulkExec").Parse(BatchExecQueryTemp)
+	if err != nil {
+		logFile.Write([]byte(err.Error()))
+		panic(err)
+	}
+
 	return Generator{
-		LogFile:               logFile,
-		Setting:               setting,
-		CsProjTemplate:        csprpojTemp,
-		ExtensionsCsTemplate:  extensionsCsTemp,
-		DbCtxTemplate: dbCtxTemp,
-		QueryFileTemplate:     queryFileTemp,
-		OneQueryTemplate:      oneQueryTemp,
-		ManyQueryTemplate:     manyQueryTemp,
-		ExecQueryTemplate:     execQueryTemp,
+		LogFile:                logFile,
+		Setting:                setting,
+		CsProjTemplate:         csprpojTemp,
+		ExtensionsCsTemplate:   extensionsCsTemp,
+		DbCtxTemplate:          dbCtxTemp,
+		QueryFileTemplate:      queryFileTemp,
+		OneQueryTemplate:       oneQueryTemp,
+		ManyQueryTemplate:      manyQueryTemp,
+		ExecQueryTemplate:      execQueryTemp,
+		BatchExecQueryTemplate: bulkExecQueryTemp,
 	}
 }
 
@@ -149,7 +157,7 @@ func (g *Generator) buildExtensionsCsFileContents() []byte {
 	src := ExtensionsCsSrc{
 		Namespace: g.Setting.Namespace,
 		ClassName: g.Setting.ClassName,
-		FuncName: g.Setting.ExtFunc,
+		FuncName:  g.Setting.ExtFunc,
 	}
 
 	err := g.ExtensionsCsTemplate.Execute(&buf, &src)
@@ -212,6 +220,9 @@ func (g *Generator) buildQueryContents(query *plugin.Query) string {
 
 	case ":exec":
 		return g.buildExecQueryContents(query)
+
+	case ":batchexec":
+		return g.buildBatchExecQueryContents(query)
 	default:
 		return "unknown query"
 	}
@@ -265,6 +276,24 @@ func (g Generator) buildExecQueryContents(query *plugin.Query) string {
 	}
 
 	err := g.ExecQueryTemplate.Execute(&buf, &src)
+	if err != nil {
+		g.log(err.Error())
+		panic("error during creation of the many query")
+	}
+
+	return buf.String()
+}
+
+func (g Generator) buildBatchExecQueryContents(query *plugin.Query) string {
+	var buf bytes.Buffer
+
+	src := QuerySrc{
+		Name:   query.Name,
+		Text:   query.Text,
+		Params: MapParameters(query.Params),
+	}
+
+	err := g.BatchExecQueryTemplate.Execute(&buf, &src)
 	if err != nil {
 		g.log(err.Error())
 		panic("error during creation of the many query")

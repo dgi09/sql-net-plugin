@@ -4,7 +4,7 @@ CREATE TABLE books (
     author_id    BIGINT      NOT NULL REFERENCES authors (id) ON DELETE CASCADE,
     title        TEXT        NOT NULL,
     isbn         TEXT UNIQUE,
-    published_at DATE,
+    published_at TIMESTAMPTZ,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

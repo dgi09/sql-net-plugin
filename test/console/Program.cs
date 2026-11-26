@@ -11,8 +11,6 @@ IServiceProvider provider = services.BuildServiceProvider();
 
 var db = provider.GetRequiredService<Db>();
 var query = new Query(db);
-var author = query.GetBook(1);
-// await query.CreateAuthor("ivan", "bio", ["some tag"]);
-var authors = await query.ListAuthors(minId: null, minCreatedAt: null, sortBy: "created_at");
-
-Console.WriteLine(JsonSerializer.Serialize(authors));
+await query.UpdateBooksPublishedNow([new Query.UpdateBooksPublishedNowBatchItem(1), new Query.UpdateBooksPublishedNowBatchItem(3)]);
+var books = await query.ListBooks();
+Console.WriteLine(JsonSerializer.Serialize(books));

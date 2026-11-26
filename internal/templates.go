@@ -52,6 +52,7 @@ namespace {{.Namespace}};
 public interface IDbCtx
 {
     public NpgsqlCommand BuildCommand();
+    public NpgsqlBatch BuildBatch();
 }
 
 public class {{.Classname}} : IDbCtx
@@ -66,6 +67,11 @@ public class {{.Classname}} : IDbCtx
     public NpgsqlCommand BuildCommand()
     {
         return _ds.CreateCommand();
+    }
+
+    public NpgsqlBatch BuildBatch()
+    {
+        return _ds.CreateBatch();
     }
 
     public async Task<Transaction> BeginTx()
@@ -93,6 +99,11 @@ public class Transaction : IDbCtx, IAsyncDisposable
         return new NpgsqlCommand(null, _connection, _tx);
     }
 
+	public NpgsqlBatch BuildBatch()
+	{
+		return new NpgsqlBatch(_connection,_tx);
+	}
+
     public async Task Commit()
     {
         await _tx.CommitAsync();
@@ -119,6 +130,8 @@ type QueryFileSrc struct {
 }
 
 const QueryFileTemp = `//autogen dont change
+using Npgsql;
+
 namespace {{.Namespace}};
 
 public partial class Query
@@ -210,6 +223,30 @@ const ExecQueryTemp = `
 		{{range .Params}}cmd.Parameters.AddWithValue(ResolveValue({{.NetArgName}}));
 		{{end}}
         return await cmd.ExecuteNonQueryAsync();
+    }
+
+`
+
+const BatchExecQueryTemp = `
+{{- define "nettype"}}{{.NetType}}{{if .IsArray}}[]{{end}}{{if .IsNullable}}?{{end}}{{end -}}
+{{- define "field"}}{{template "nettype" .}} {{.NetRecordName}}{{end -}}
+{{- define "param"}}{{template "nettype" .}} {{.NetArgName}}{{end -}}
+    readonly string {{.Name}}Query = @"
+{{.Text}}";
+	public record {{.Name}}BatchItem({{range $i,$f := .Params}}{{if $i}},{{end}}{{template "field" $f}}{{end}});
+    public async Task<int> {{.Name}}({{.Name}}BatchItem[] items)
+    {
+        await using var batch = _ctx.BuildBatch();
+
+        foreach (var item in items)
+        {
+            var cmd = new NpgsqlBatchCommand({{.Name}}Query);
+			{{range .Params}}cmd.Parameters.AddWithValue(ResolveValue(item.{{.NetRecordName}}));
+			{{end}}
+			batch.BatchCommands.Add(cmd);
+        }
+
+        return await batch.ExecuteNonQueryAsync();
     }
 
 `
